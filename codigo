@@ -1,0 +1,739 @@
+#include <iostream>
+#include <fstream> // Para usar ficheros
+#include <vector> // Para usar vector
+#include <cctype> // Para usar isdigit e isalpha
+#include <cstring> 
+#include <sstream> 
+
+using namespace std;
+
+const int KMAXNIF=10;
+const int KMAXNAME=50;
+const int KMAXTELEPHONE=14;
+
+// Registro para los pacientes
+struct Patient{
+    string nif;
+    string name;
+    string telephone;
+};
+
+// Registro para los pacientes en fichero binario
+struct PatientBin{
+    char nif[KMAXNIF];
+    char name[KMAXNAME];
+    char telephone[KMAXTELEPHONE];
+};
+
+// Registro para las fechas
+struct Date{
+    int day;
+    int month;
+    int year;
+};
+
+// Registro para las analíticas
+struct Analysis{
+    unsigned int id;
+    char nif[KMAXNIF];
+    Date dateAnalysis ;
+    float weight;
+    float height;
+};
+
+// Registro para la base de datos
+struct Database{
+    unsigned int nextId;
+    vector<Patient> patients;
+    vector<Analysis> analysis;
+};
+
+// Tipos de errores posibles
+enum Error {
+    ERR_ARGS,
+    ERR_FILE,
+    ERR_OPTION,
+    ERR_PATIENT_EXISTS,
+    ERR_PATIENT_NOT_EXISTS,
+    ERR_WRONG_DATE,
+    ERR_WRONG_NAME,
+    ERR_WRONG_NIF,
+    ERR_WRONG_NUMBER,
+    ERR_WRONG_TELEPHONE
+};
+
+/*
+Función que muestra los distintos tipos de errores posibles
+e: tipo de error a mostrar
+return: void
+*/
+void error(Error e){
+    switch (e){
+        case ERR_ARGS: cout << "ERROR: wrong arguments" << endl;
+            break;
+        case ERR_FILE: cout << "ERROR: cannot open file" << endl;
+            break;
+        case ERR_OPTION: cout << "ERROR: wrong option" << endl;
+            break;
+        case ERR_PATIENT_EXISTS: cout << "ERROR: patient already exists" << endl;
+            break;
+        case ERR_PATIENT_NOT_EXISTS: cout << "ERROR: patient does not exist" << endl;
+            break;
+        case ERR_WRONG_DATE: cout << "ERROR: wrong date" << endl;
+            break;
+        case ERR_WRONG_NAME: cout << "ERROR: wrong name " << endl;
+            break;
+        case ERR_WRONG_NIF: cout << "ERROR: wrong NIF " << endl;
+            break;
+        case ERR_WRONG_NUMBER: cout << "ERROR: wrong number " << endl;
+            break;
+        case ERR_WRONG_TELEPHONE: cout << "ERROR: wrong telephone number" << endl;
+    }
+}
+
+/*
+Funcion para cargar los pacientes del archivo a nuestra base de datos
+return void
+*/
+void  loadPatients(Database &data) {
+    ifstream fichero("patients.bin", ios::binary);
+    if(fichero.is_open()){
+    	
+    	PatientBin pB;
+    	while (fichero.read((char*) &pB, sizeof(PatientBin))) {
+		Patient p;
+		p.nif = string(pB.nif);
+		p.name = string(pB.name);
+		p.telephone = string(pB.telephone);
+
+		data.patients.push_back(p);
+		}
+
+		fichero.close();
+	}
+ 
+}
+
+
+
+/*
+Funcion para buscar el paciente dentro del vector
+return la posicion del paciente o -1 si  existe
+*/
+int searchPatient(const vector<Patient> &patients, const string &nif) {
+    
+    for (size_t i = 0; i < patients.size(); i++) {
+        if (patients[i].nif == nif) {
+            return i; // Retorna la posición del paciente en el vector
+        }
+        
+    }
+    return -1;
+}
+//funcion para formatear la fecha 
+string formatDate(const Date &date) {
+    return (date.day < 10 ? "0" : "") + to_string(date.day) + "/" +
+           (date.month < 10 ? "0" : "") + to_string(date.month) + "/" +
+           to_string(date.year);
+}
+
+
+/*
+Funcion para añadir nuevos pacientes
+return void
+*/
+void addPatient(Database &data){
+    Patient nuevoPaciente;
+    string pacienteNif;
+    string nombrePaciente;
+    string telefonoPaciente;
+    bool salida=false;
+
+    do{
+        // Pedir al paciente que introduzca su NIF
+        cout << "Enter NIF: ";
+        getline(cin, pacienteNif);
+
+        if(pacienteNif.empty()){
+            salida=true; // Verificar si introduce un NIF en blanco, volver al menú
+        } else if(pacienteNif.length() != 9 || 
+            !isdigit(pacienteNif[0]) || !isdigit(pacienteNif[1]) ||
+            !isdigit(pacienteNif[2]) || !isdigit(pacienteNif[3]) ||
+            !isdigit(pacienteNif[4]) || !isdigit(pacienteNif[5]) ||
+            !isdigit(pacienteNif[6]) || !isdigit(pacienteNif[7]) ||
+            !isalpha(pacienteNif[8])) {
+            error(ERR_WRONG_NIF); 
+            salida=false;
+        } else if(searchPatient(data.patients, pacienteNif) != -1){ // Verificar si el paciente existe
+            error(ERR_PATIENT_EXISTS);
+            salida=false;
+        } else { // Si el NIF está correcto y no existe, seguir introduciendo los datos
+            nuevoPaciente.nif = pacienteNif;
+
+            // Pedir nombre del paciente
+            do{
+                cout << "Enter name: "; 
+                getline(cin, nombrePaciente);
+                if(nombrePaciente.length() < 3){
+                    error(ERR_WRONG_NAME);
+                } else {
+                    nuevoPaciente.name = nombrePaciente;
+                }
+            } while(nombrePaciente.length() < 3);
+
+            // Pedir número de teléfono
+            bool valido=true;   
+            do{
+                cout << "Enter telephone: ";
+                getline(cin, telefonoPaciente);
+                valido=true;
+
+                if(telefonoPaciente[0] != '+'){
+                    error(ERR_WRONG_TELEPHONE);
+                    valido=false;
+                } else if(telefonoPaciente.length() < 11 || telefonoPaciente.length() > 13 ){
+                    error(ERR_WRONG_TELEPHONE);
+                    valido=false; 
+                } else {
+                    for (size_t i = 1; i < telefonoPaciente.length(); i++) {
+                        if (!isdigit(telefonoPaciente[i])) {
+                        error(ERR_WRONG_TELEPHONE);
+                        valido = false;
+                        
+                        }
+                    }                   
+
+                }
+
+                if(valido) {
+                    nuevoPaciente.telephone = telefonoPaciente;
+                }
+                
+
+            } while(!valido); 
+            data.patients.push_back(nuevoPaciente);  
+            salida=true;
+        }  
+    } while(!salida);
+}
+
+
+/*
+Funcion para visualizar los datos de los pacientes
+return void
+*/
+void viewPatient(Database &data){
+    string pacienteNif;
+    bool salida=false;
+    do{
+        cout<< "Enter NIF: ";
+        getline(cin, pacienteNif);
+
+        if(pacienteNif.empty()){
+            salida=true; // Verificar si introduce un NIF en blanco, volver al menú
+        }else if(pacienteNif.length() != 9 || 
+            !isdigit(pacienteNif[0]) || !isdigit(pacienteNif[1]) ||
+            !isdigit(pacienteNif[2]) || !isdigit(pacienteNif[3]) ||
+            !isdigit(pacienteNif[4]) || !isdigit(pacienteNif[5]) ||
+            !isdigit(pacienteNif[6]) || !isdigit(pacienteNif[7]) ||
+            !isalpha(pacienteNif[8])) {
+            error(ERR_WRONG_NIF); 
+            salida=false;
+        }else{
+		    int punto=searchPatient(data.patients, pacienteNif);
+		    if(punto == -1){ // Verificar si el paciente existe
+		    error( ERR_PATIENT_NOT_EXISTS);
+		    salida=false;
+	            }else{// si ya estamos seguros de que existe el paciente mostramos sus datos
+				cout <<"NIF: "<<data.patients[punto].nif<<endl;
+				cout <<"Name: "<<data.patients[punto].name<< endl;
+				cout <<"Telephone: "<<data.patients[punto].telephone<<endl;
+				
+			       bool pacienteConAnalysis = false;
+
+		    // Recorrer todos los análisis del paciente
+		    for (size_t i = 0; i < data.analysis.size(); i++) {
+			if (data.analysis[i].nif == pacienteNif) { // Verifica si el análisis pertenece al paciente
+			    if (!pacienteConAnalysis) { // Imprimir cabecera solo la primera vez que se encuentre un análisis
+				cout << "Id\tDate\t\tHeight\tWeight" << endl;
+				pacienteConAnalysis = true; // Marcamos que ya hemos mostrado la cabecera
+			    }
+
+			    // Mostrar los datos del análisis
+			    cout << data.analysis[i].id << "\t"
+				 << formatDate(data.analysis[i].dateAnalysis) << "\t"
+				 << data.analysis[i].height << "\t"
+				 << data.analysis[i].weight << endl;
+			}
+		    }
+			       salida=true;
+			     } 
+		    
+            }
+            
+        }while(!salida);
+}
+    
+
+
+/*
+Funcion para borrar la informacion de un paciente
+return void
+*/
+void deletePatient(Database &data) {
+    string nif;
+    bool salida = false;
+
+    do {
+        // Pedir NIF
+        cout << "Enter NIF: ";
+        getline(cin, nif);
+
+        if (nif.empty()) {
+            salida = true; // Verificar si introduce un NIF en blanco, volver al menú
+        } else if (nif.length() != 9 || 
+                   !isdigit(nif[0]) || !isdigit(nif[1]) ||
+                   !isdigit(nif[2]) || !isdigit(nif[3]) ||
+                   !isdigit(nif[4]) || !isdigit(nif[5]) ||
+                   !isdigit(nif[6]) || !isdigit(nif[7]) ||
+                   !isalpha(nif[8])) {
+            error(ERR_WRONG_NIF);
+            salida = false;
+        } else {
+            int punto = searchPatient(data.patients, nif);
+            if (punto == -1) { // Verificar si el paciente existe
+                error(ERR_PATIENT_NOT_EXISTS);
+                salida = false;
+            } else {
+                // Eliminar paciente
+                data.patients.erase(data.patients.begin() + punto);
+
+                // Eliminar todas las analíticas del paciente
+                for (size_t i = 0; i < data.analysis.size(); ) {
+                    if (strcmp(data.analysis[i].nif, nif.c_str()) == 0) {
+                        data.analysis.erase(data.analysis.begin() + i);
+                    } else {
+                        i++; // Incrementar solo si no se eliminó un elemento
+                    }
+                }
+
+                salida = true;
+            }
+        }
+    } while (!salida);
+}
+/*
+Funcion para guardar todos los pacientes de la base de datos en el fichero patients.bin
+return void
+*/
+void savePatients(const Database &data) {
+    ofstream ficheroPaciente("patients.bin", ios::out | ios::binary | ios::trunc);
+
+    
+
+    // Recorrer todos los pacientes en la base de datos usando un bucle for con índice i
+    for (size_t i = 0; i < data.patients.size(); i++) {
+        PatientBin pacienteBin;
+
+        // Copiar los datos de Patient a PatientBin respetando el tamaño
+        // NIF
+        strncpy(pacienteBin.nif, data.patients[i].nif.c_str(), KMAXNIF - 1);
+        pacienteBin.nif[KMAXNIF - 1] = '\0'; // Asegurar que esté terminado en null
+
+        // Nombre
+        strncpy(pacienteBin.name, data.patients[i].name.c_str(), KMAXNAME - 1);
+        pacienteBin.name[KMAXNAME - 1] = '\0'; // Asegurar que esté terminado en null
+
+        // Teléfono
+        strncpy(pacienteBin.telephone, data.patients[i].telephone.c_str(), KMAXTELEPHONE - 1);
+        pacienteBin.telephone[KMAXTELEPHONE - 1] = '\0'; // Asegurar que esté terminado en null
+
+        // Escribir la estructura en el fichero
+        ficheroPaciente.write((const char*)&pacienteBin, sizeof(PatientBin));
+    }
+
+    // Cerrar el fichero después de escribir todos los pacientes
+    ficheroPaciente.close();
+}
+/*
+Funcion para añadir resultados de un analisis para un paciente
+return void
+*/
+void addAnalysis(Database &data){
+    string nif;
+    Analysis nuevoAnalisis;
+    bool salida=false;
+    
+    do{
+        //pedir nif
+        cout <<"Enter NIF: ";
+        getline(cin,nif);
+
+        if(nif.empty()){
+            salida=true; // Verificar si introduce un NIF en blanco, volver al menú
+        }else if(nif.length() != 9 || 
+            !isdigit(nif[0]) || !isdigit(nif[1]) ||
+            !isdigit(nif[2]) || !isdigit(nif[3]) ||
+            !isdigit(nif[4]) || !isdigit(nif[5]) ||
+            !isdigit(nif[6]) || !isdigit(nif[7]) ||
+            !isalpha(nif[8])) {
+            error(ERR_WRONG_NIF); 
+            salida=false;
+        }else {
+            int punto=searchPatient(data.patients, nif);
+            if(punto == -1){ // Verificar si el paciente existe
+            error( ERR_PATIENT_NOT_EXISTS);
+            salida=false;
+            }else{
+                //guardar el nif
+                strcpy(nuevoAnalisis.nif, nif.c_str());
+                //pedir fecha
+                string fecha;
+                int day,mes,anyo;
+                bool fechaCorrecto=false;
+                do{
+                    cout <<"Enter date (day/month/year): ";
+                    getline(cin,fecha);
+                    sscanf(fecha.c_str(), "%d/%d/%d", &day,&mes,&anyo);
+                    //comprobar si el fecha introducida es correcta
+                    if(day <1 || day>31 || mes <1 || mes>12|| anyo <2025 || anyo>2050){
+                        error(ERR_WRONG_DATE);
+                        fechaCorrecto=false;
+                    }else{
+                       nuevoAnalisis.dateAnalysis.day=day;
+                       nuevoAnalisis.dateAnalysis.month=mes;
+                       nuevoAnalisis.dateAnalysis.year=anyo; 
+                       fechaCorrecto=true;
+                    }
+
+                }while(!fechaCorrecto);
+                //pedir peso
+                float peso;
+                bool pesoCorrecto=false;
+                do{
+                    cout<<"Enter weight: ";
+                    cin>> peso;
+                    if(peso<0){
+                        error(ERR_WRONG_NUMBER);
+                        pesoCorrecto=false;
+                    }else{
+                        nuevoAnalisis.weight=peso;
+                        pesoCorrecto=true;
+                    }
+                }while(!pesoCorrecto);
+                //pedir altura
+                float altura;
+                bool alturaCorrecta=false;
+                do{
+                    cout<<"Enter height: ";
+                    cin>> altura;
+                    if(altura<0){
+                        error(ERR_WRONG_NUMBER);
+                        alturaCorrecta=false;
+                    }else{
+                        nuevoAnalisis.height=altura;
+                        alturaCorrecta=true;
+                    }
+                }while(!alturaCorrecta);
+                //incrementar el id
+                nuevoAnalisis.id=data.nextId++;
+                //añadir el analisis a la base de datos
+                data.analysis.push_back(nuevoAnalisis);
+                salida=true;
+
+            }
+        }
+    }while(!salida);
+}
+/*
+Función para almacenar en un fichero llamado analysis.bin todos los registros de analiticas almacenados en la base de datos
+return void
+*/
+void exportAnalysis(const Database &data){
+    ofstream ficheroAnalisis; 
+    //abrir para escribir en modo binario
+    ficheroAnalisis.open("analysis.bin",ios::binary|ios::trunc);
+    
+    if(ficheroAnalisis.is_open()){
+        
+        
+        //escribir la estructura en el fichero
+        for (size_t i = 0; i < data.analysis.size(); ++i) {
+        const Analysis& analysis = data.analysis[i]; // Obtener la analítica actual
+        ficheroAnalisis.write((const char*)&analysis, sizeof(Analysis));
+        }
+        //cerrar fichero
+        ficheroAnalisis.close();
+    }else{
+        error(ERR_FILE);
+    }
+    
+}
+/*
+Funcion para importar los analisis del archivo y hacer comprobaciones
+return void
+*/
+void importAnalysis(Database &data) {
+    ifstream ficheroAnalisis("analysis.bin", ios::in | ios::binary);
+
+    if (!ficheroAnalisis.is_open()) {
+        error(ERR_FILE); // Error si no se puede abrir el archivo
+        return;
+    }
+
+    Analysis analysis;
+    while (ficheroAnalisis.read((char*)&analysis, sizeof(Analysis))) {
+        // Verificar si el paciente existe
+        if (searchPatient(data.patients, analysis.nif) == -1) {
+            // Si no existe, escribir el NIF en wrong_patients.txt
+            ofstream PacientesErroneos("wrong_patients.txt", ios::app);
+            if (PacientesErroneos.is_open()) {
+                PacientesErroneos << analysis.nif << endl;
+                PacientesErroneos.close();
+            } else {
+                error(ERR_FILE); // Error si no se puede abrir wrong_patients.txt
+            }
+        } else {
+            // Si el paciente existe, asignar un nuevo ID y guardar la analítica
+            analysis.id = data.nextId++;
+            data.analysis.push_back(analysis);
+        }
+    }
+
+    ficheroAnalisis.close();
+}
+//Funcion para calcular el imc
+float calcularImc(float weight, float height) {
+    // Convertir la altura de centímetros a metros
+    float heightInMeters = height / 100.0f;
+
+    // Calcular el IMC
+    float IMC = weight / (heightInMeters * heightInMeters);
+
+    return IMC;
+}
+//Funcion para la categoria de la obesidad segun IMC
+string obesidadCatagoria(float IMC ){
+    if(IMC<18.5) return "Underweight";
+    if (IMC >= 18.5 && IMC < 25) return "Healthy";
+    if (IMC >= 25 && IMC < 30) return "Overweight";
+    return "Obesity";
+}
+
+
+// Función de comparación para ordenar por ID
+bool compararPorId(const Analysis &a, const Analysis &b) {
+    return a.id < b.id;
+}
+
+// Función para ordenar el vector data.analysis usando Bubble Sort
+void ordenarAnalisisPorId(Database &data) {
+    size_t n = data.analysis.size();
+    for (size_t i = 0; i < n - 1; i++) {
+        for (size_t j = 0; j < n - i - 1; j++) {
+            if (!compararPorId(data.analysis[j], data.analysis[j + 1])) {
+                // Intercambiar analíticas si están en el orden incorrecto
+                Analysis temp = data.analysis[j];
+                data.analysis[j] = data.analysis[j + 1];
+                data.analysis[j + 1] = temp;
+            }
+        }
+    }
+}
+
+void statistics(Database &data) {
+    ofstream ficheroStatistics("statistics.txt", ios::trunc);
+
+    // Verificar si hay pacientes o análisis registrados
+    if (data.analysis.empty() || data.patients.empty()) {
+        ficheroStatistics.close();
+        return;
+    }
+
+    if (ficheroStatistics.is_open()) {
+        // Ordenar las analíticas por ID usando Bubble Sort
+        ordenarAnalisisPorId(data);
+
+        // Recorrer todas las analíticas en el orden correcto
+        for (const Analysis &analysis : data.analysis) {
+            // Buscar el paciente correspondiente al NIF de la analítica
+            for (const Patient &patient : data.patients) {
+                if (patient.nif == string(analysis.nif)) {
+                    float IMC = calcularImc(analysis.weight, analysis.height);
+                    string categoria = obesidadCatagoria(IMC);
+                    string fecha = formatDate(analysis.dateAnalysis);
+
+                    // Mostrar los datos
+                    cout << patient.nif << ";"
+                         << fecha << ";"
+                         << analysis.weight << ";"
+                         << analysis.height << ";"
+                         << categoria << endl;
+
+                    // Guardar los datos en el archivo
+                    ficheroStatistics << patient.nif << ";"
+                                     << fecha << ";"
+                                     << analysis.weight << ";"
+                                     << analysis.height << ";"
+                                     << categoria << endl;
+                    break; // Salir del bucle una vez encontrado el paciente
+                }
+            }
+        }
+
+        ficheroStatistics.close();
+    }
+}
+/*
+Función que muestra el menú de opciones
+return: void
+*/
+void showMenu() {
+    cout << "1- Add patient" << endl
+         << "2- View Patient" << endl
+         << "3- Delete patient" << endl
+         << "4- Save patients" << endl
+         << "5- Add analysis" << endl
+         << "6- Export analysis" << endl
+         << "7- Import analysis" << endl
+         << "8- Statistics" << endl
+         << "q- Quit" << endl
+         << "Option: ";
+}
+
+/*
+Función principal: Tendrás que añadir más código tuyo
+return: 0
+*/
+int main(int argc, char *argv[]){
+   
+    Database data;
+    data.nextId = 1;
+    char option;
+    loadPatients(data);
+
+ // Procesar argumentos de línea de comandos
+    string ficheroAnalisis;
+    bool mostrarEstadisticas = false;
+    bool argumentosIncorrectos = false;
+
+    // Validar argumentos
+    if (argc >= 2 && string(argv[1]) == "-s" && string(argv[argc - 1]) == "-s") {
+        argumentosIncorrectos = true;
+    }
+    for (int i = 1; i < argc; i++) {
+        string arg = argv[i];
+        if (arg == "-f") {
+            if (i + 1 < argc) { // Verificar que hay un argumento después de -f
+                ficheroAnalisis = argv[i + 1];
+                i++; // Saltar el nombre del archivo
+            } else {
+                argumentosIncorrectos = true; // Falta el nombre del archivo
+            }
+        } else if (arg == "-s") {
+            mostrarEstadisticas = true;
+        }else {
+            argumentosIncorrectos = true; // Argumento no válido
+        }
+    }
+
+    // Verificar que si se usa -s, también se use -f
+    if (mostrarEstadisticas && ficheroAnalisis.empty()) {
+        argumentosIncorrectos = true;
+    }
+
+    // Si hay argumentos incorrectos, mostrar error y salir
+    if (argumentosIncorrectos) {
+        error(ERR_ARGS);
+        return 1; // Salir con código de error
+    }
+
+    // Importar análisis si se proporcionó el fichero
+    if (!ficheroAnalisis.empty()) {
+        ifstream fichero(ficheroAnalisis);
+        if (!fichero.is_open()) {
+            error(ERR_FILE); // Error si no se puede abrir el archivo
+        } else {
+            string line;
+            while (getline(fichero, line)) {
+                Analysis analysis;
+                size_t pos1 = line.find(';');
+                size_t pos2 = line.find(';', pos1 + 1);
+                size_t pos3 = line.find(';', pos2 + 1);
+                size_t pos4 = line.find(';', pos3 + 1);
+
+                // Copiar el NIF usando strncpy
+                strncpy(analysis.nif, line.substr(0, pos1).c_str(), KMAXNIF - 1);
+                analysis.nif[KMAXNIF - 1] = '\0'; // Asegurar que esté terminado en null
+
+                // Procesar la fecha
+                analysis.dateAnalysis.day = stoi(line.substr(pos1 + 1, 2));
+                analysis.dateAnalysis.month = stoi(line.substr(pos1 + 4, 2));
+                analysis.dateAnalysis.year = stoi(line.substr(pos1 + 7, 4));
+
+                // Procesar el peso y la altura
+                analysis.weight = stof(line.substr(pos2 + 1, pos3 - pos2 - 1));
+                analysis.height = stof(line.substr(pos3 + 1, pos4 - pos3 - 1));
+
+                // Verificar si el paciente existe
+                if (searchPatient(data.patients, analysis.nif) == -1) {
+                    ofstream wrongPatients("wrong_patients.txt", ios::app);
+                    if (wrongPatients.is_open()) {
+                        wrongPatients << analysis.nif << endl;
+                        wrongPatients.close();
+                    } else {
+                        error(ERR_FILE);
+                    }
+                } else {
+                    analysis.id = data.nextId++;
+                    data.analysis.push_back(analysis);
+                }
+            }
+            fichero.close();
+        }
+    }
+
+    // Mostrar estadísticas si se solicitó
+    if (mostrarEstadisticas) {
+        statistics(data);
+        return 0; // Salir del programa después de mostrar estadísticas
+    }
+
+    do{
+        showMenu();
+        cin >> option;
+        cin.ignore();
+        
+        switch(option){
+            case '1': // Llamar a la función "addPatient" para añadir una nueva ficha de paciente
+                addPatient(data);
+                break;
+            case '2': // Llamar a la función "viewPatient" para ver la información de un paciente
+                viewPatient(data);
+                break;
+            case '3': // Llamar a la función "deletePatient" para eliminar una ficha de paciente
+                deletePatient(data);
+                break;
+            case '4': // Llamar a la función "savePatients" para guardar las fichas de pacientes en fichero binario
+                savePatients(data);
+                break;
+            case '5': // Llamar a la función "addAnalysis" para añadir una analítica
+                addAnalysis(data);
+                break;
+            case '6': // Llamar a la función "exportAnalysis" para exportar las analíticas realizadas a fichero binario 
+                exportAnalysis(data);               
+                break;
+            case '7': // Llamar a la función "importAnalysis" para importar las analíticas en fichero binario
+                importAnalysis(data);
+                break;
+            case '8': // Llamar a la función "statistics" para mostrar estadísticas
+                statistics(data);
+                break;
+            case 'q': // Salir del programa 
+                break;
+            default: error(ERR_OPTION);
+        }
+    } while(option != 'q');
+   
+    return 0;
+}
